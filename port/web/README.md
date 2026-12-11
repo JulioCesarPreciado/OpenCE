@@ -138,6 +138,16 @@ game's copies of the maps), downloads the log, and deletes the game
 data. The game's own Settings screens have the settings that apply in a
 browser.
 
+When the game shows no frame for 5 seconds, the log (and the browser's
+console) says where its thread is: `page: no frame for 5 s after frame N:
+the game is in network_distributed_tick > game_tick.objects`, the steps of
+the main loop it was in, outermost first; `between its frames` when the
+browser stopped calling the game; `in a frame, outside the steps it marks`
+otherwise. A map loading shows such a line too, followed by `page: frames
+again after N s`. A WebGL context the browser took back is logged as
+`web: the browser lost the game's WebGL context`: the game goes on, its
+picture frozen.
+
 ### Playing together
 
 **Over the internet**, as the Linux, Windows and Android builds play, and
@@ -470,7 +480,9 @@ Each is marked `port:` and guarded by `HALO_WEB` but where it corrects a
 declaration:
 
 - `main/main.c`: one iteration of the main loop per browser frame; a halt
-  stops the game.
+  stops the game; each iteration is marked for the log when the frames stop.
+- `cseries/profile.c`: rendering is marked for that log, as the main loop's
+  steps are (`port/linux/include/profile_sections.h`).
 - `cache/cache_files_windows.c`: the cache thread starts at a function of
   `CreateThread`'s type.
 - `cseries/errors.c`: `debug.txt`'s lines go to the page's log too.

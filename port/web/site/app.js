@@ -1098,9 +1098,46 @@ $('canvas').addEventListener('pointerdown', (event) => {
 // still, the game is starting or loading a map, and the page says so.
 let game = null;
 
+// When the count has stood still for a while after the game showed frames,
+// the log says where the game's thread is (web_shared.h's words, which
+// web_main.c keeps): in a step of an iteration of its main loop (a map
+// loading takes some seconds there too), or between iterations, which the
+// browser has stopped calling. It says again when the frames come back.
+const FRAME_RUNNING_WORD = 50;
+const SECTION_DEPTH_WORD = 51;
+const SECTIONS_WORD = 52;
+const SECTION_DEPTH = 8;
+const STALL_LOG_MS = 5000;
+
+function cString(address) {
+  let text = '';
+  for (let at = address; at && text.length < 96; at++) {
+    const byte = game.HEAPU8[at];
+    if (!byte) break;
+    text += String.fromCharCode(byte);
+  }
+  return text || '?';
+}
+
+function gameWhereabouts() {
+  const state = game._web_state() >> 2;
+  if (!game.HEAPU32[state + FRAME_RUNNING_WORD]) {
+    return 'between its frames (the browser has not called the game again)';
+  }
+  const depth = game.HEAPU32[state + SECTION_DEPTH_WORD];
+  if (!depth) return 'in a frame, outside the steps it marks';
+  const steps = [];
+  for (let index = 0; index < Math.min(depth, SECTION_DEPTH); index++) {
+    steps.push(cString(game.HEAPU32[state + SECTIONS_WORD + index]));
+  }
+  if (depth > SECTION_DEPTH) steps.push(`(${depth - SECTION_DEPTH} more)`);
+  return 'in ' + steps.join(' > ');
+}
+
 function watchFrames() {
   let shown = -1;
   let changed = performance.now();
+  let stallLogged = false;
   const timer = setInterval(() => {
     if (gameStopped) {
       clearInterval(timer);
@@ -1111,12 +1148,26 @@ function watchFrames() {
     const now = game.HEAPU32[game._web_state() >> 2];
     if (now !== shown) {
       if (shown < 0 && now === 0) return;
+      if (stallLogged) {
+        const seconds = ((performance.now() - changed) / 1000).toFixed(1);
+        logLine(`page: frames again after ${seconds} s`);
+        console.warn(`page: frames again after ${seconds} s`);
+        stallLogged = false;
+      }
       shown = now;
       changed = performance.now();
       $('starting').hidden = true;
-    } else if (performance.now() - changed > 600 && $('starting').hidden) {
-      $('starting-text').textContent = 'Cargando…';
-      $('starting').hidden = false;
+    } else {
+      if (performance.now() - changed > 600 && $('starting').hidden) {
+        $('starting-text').textContent = 'Cargando…';
+        $('starting').hidden = false;
+      }
+      if (!stallLogged && shown > 0 && performance.now() - changed > STALL_LOG_MS) {
+        const line = `page: no frame for ${STALL_LOG_MS / 1000} s after frame ${shown}: the game is ${gameWhereabouts()}`;
+        logLine(line);
+        console.warn(line);
+        stallLogged = true;
+      }
     }
   }, 200);
 }

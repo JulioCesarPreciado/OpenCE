@@ -141,4 +141,14 @@ middle button, R and F are held, and the wheel's notches since the last call
 (port/linux/src/xinput_sdl.c) */
 int halo_linux_debug_camera_input(int *middle, int *up, int *down, float *wheel);
 
+#ifdef HALO_WEB
+/* the web build's record of where the game's thread is, for the page's log
+when the frames stop: an iteration of the main loop (main.c) and the steps
+in it (profile_sections.h, profile.c's render) (port/web/src/web_main.c) */
+void web_frame_begin(void);
+void web_frame_end(void);
+void web_section_enter(char const *name);
+void web_section_exit(char const *name);
+#endif
+
 #endif

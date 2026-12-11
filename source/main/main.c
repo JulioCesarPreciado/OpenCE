@@ -3564,7 +3564,14 @@ static boolean main_loop_iteration(void);
 static void main_loop_web_frame(
 	void)
 {
-	if (!main_loop_iteration())
+	boolean iterated;
+
+	/* port: the page's log says where an iteration that never returns
+	stopped (port/web/src/web_main.c) */
+	web_frame_begin();
+	iterated = main_loop_iteration();
+	web_frame_end();
+	if (!iterated)
 	{
 		emscripten_cancel_main_loop();
 		error(_error_silent, "end of saved film");

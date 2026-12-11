@@ -31,6 +31,13 @@ addToLibrary({
     else console.log(message);
   },
 
+  // whether the game's WebGL context is lost (the browser took it back: its
+  // GPU process restarted, or it ran short of the GPU's memory), asked now
+  // and then by web_main.c's web_frame_shown. (Runs on the calling thread,
+  // the game's, whose context it is; GLctx is the WebGL library's, linked
+  // with the renderer.)
+  web_js_context_lost: () => (GLctx && GLctx.isContextLost() ? 1 : 0),
+
   // a question for the player (port/linux/src/sdl_platform.c's
   // platform_ask): the page's dialog, its buttons' labels one to a line; the
   // button chosen goes in the word the game waits on (web_shared.h's
