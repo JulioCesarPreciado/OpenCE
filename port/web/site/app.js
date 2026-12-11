@@ -153,13 +153,56 @@ $('player-name').addEventListener('keydown', (event) => {
 // ---------- the log: the game's output, for the player to send
 
 const log = [];
+// the map the game last loaded (the log's "precaching map '...'"), for the
+// incidents
+let currentMap = null;
 
 function logLine(text) {
   for (const line of String(text).replace(/\r/g, '').split('\n')) {
     if (line === '') continue;
     log.push(line);
+    const map = /precaching map '([^']+)'/.exec(line);
+    if (map) currentMap = map[1];
+    if (/^web: the browser lost the game's WebGL context/.test(line)) recordIncident('context-lost', line);
   }
   if (log.length > MAXIMUM_LOG_LINES) log.splice(0, log.length - MAXIMUM_LOG_LINES);
+}
+
+// ---------- incidents (incidents.js): kept in localStorage past a reload
+
+const incidents = window.HaloIncidents.create((() => {
+  try {
+    return window.localStorage;
+  } catch {
+    // (no localStorage: this visit's alone)
+    const items = new Map();
+    return {
+      getItem: (key) => (items.has(key) ? items.get(key) : null),
+      setItem: (key, value) => items.set(key, String(value)),
+      removeItem: (key) => items.delete(key),
+    };
+  }
+})(), {
+  userAgent: navigator.userAgent,
+  // (stamp is read once the page has started; an incident before that has none)
+  build: () => {
+    try {
+      return stamp;
+    } catch {
+      return null;
+    }
+  },
+});
+
+function showIncidentCount() {
+  const count = incidents.list().length;
+  $('incidents-status').textContent = count === 0 ? 'Ninguno' : count === 1 ? '1 guardado' : `${count} guardados`;
+}
+
+function recordIncident(kind, summary, frame) {
+  const id = incidents.record(kind, summary, { log, map: currentMap, frame });
+  showIncidentCount();
+  return id;
 }
 
 function download(name, blob) {
@@ -200,15 +243,23 @@ function isExtensionNoise(message, source) {
   return /chrome-extension:|moz-extension:|safari-extension:|MetaMask|ethereum/i.test(text);
 }
 
+// (the browser refusing the pointer lock outside a click: the next click
+// asks again, so it is no incident)
+function isPointerLockRefusal(text) {
+  return /NotAllowedError/.test(text) && /[Pp]ointer ?lock/.test(text);
+}
+
 window.addEventListener('error', (event) => {
   if (isExtensionNoise(event.message, event.filename)) return;
   logLine('page error: ' + (event.error && event.error.stack ? event.error.stack : event.message));
+  recordIncident('page-error', 'page error: ' + event.message);
 });
 window.addEventListener('unhandledrejection', (event) => {
   const reason = event.reason;
   const text = reason && reason.stack ? reason.stack : String(reason);
   if (isExtensionNoise(text)) return;
   logLine('page error: ' + text);
+  if (!isPointerLockRefusal(text)) recordIncident('page-error', 'page error: ' + String(reason));
 });
 
 // ---------- the build (version.json) and its updates
@@ -759,6 +810,18 @@ $('export-saves').addEventListener('click', async () => {
 });
 
 $('download-log').addEventListener('click', downloadLog);
+$('download-incidents').addEventListener('click', () => {
+  if (incidents.list().length === 0) {
+    alert('No hay incidentes guardados.');
+    return;
+  }
+  download('opence-incidents.json', new Blob([incidents.exported()], { type: 'application/json' }));
+});
+$('delete-incidents').addEventListener('click', () => {
+  if (incidents.list().length === 0 || !confirm('¿Borrar los incidentes guardados?')) return;
+  incidents.clear();
+  showIncidentCount();
+});
 $('fatal-log-download').addEventListener('click', downloadLog);
 $('fatal-reload').addEventListener('click', () => location.reload());
 
@@ -910,6 +973,7 @@ function gameArguments() {
 
 function showFatal(text) {
   gameStopped = true;
+  recordIncident('fatal', text);
   $('fatal-text').textContent = text;
   $('fatal-log').textContent = log.slice(-60).join('\n');
   $('fatal').hidden = false;
@@ -1134,10 +1198,15 @@ function gameWhereabouts() {
   return 'in ' + steps.join(' > ');
 }
 
+// A stall is an incident as soon as it is logged, since a frozen game is
+// reloaded rather than waited for; frames that come back update it, or
+// withdraw it if they stopped for a map loading (the game_load step).
 function watchFrames() {
   let shown = -1;
   let changed = performance.now();
   let stallLogged = false;
+  let stallIncident = null;
+  let stallWhere = '';
   const timer = setInterval(() => {
     if (gameStopped) {
       clearInterval(timer);
@@ -1145,6 +1214,11 @@ function watchFrames() {
       return;
     }
     if (!game || !game._web_state) return;
+    // (a hidden tab is given no frames: no stall while it is hidden)
+    if (document.visibilityState === 'hidden' && !stallLogged) {
+      changed = performance.now();
+      return;
+    }
     const now = game.HEAPU32[game._web_state() >> 2];
     if (now !== shown) {
       if (shown < 0 && now === 0) return;
@@ -1152,7 +1226,13 @@ function watchFrames() {
         const seconds = ((performance.now() - changed) / 1000).toFixed(1);
         logLine(`page: frames again after ${seconds} s`);
         console.warn(`page: frames again after ${seconds} s`);
+        if (stallIncident) {
+          if (/(^| )game_load( |$)/.test(stallWhere)) incidents.withdraw(stallIncident);
+          else incidents.update(stallIncident, { recoveredAfterSeconds: Number(seconds) });
+          showIncidentCount();
+        }
         stallLogged = false;
+        stallIncident = null;
       }
       shown = now;
       changed = performance.now();
@@ -1163,10 +1243,12 @@ function watchFrames() {
         $('starting').hidden = false;
       }
       if (!stallLogged && shown > 0 && performance.now() - changed > STALL_LOG_MS) {
-        const line = `page: no frame for ${STALL_LOG_MS / 1000} s after frame ${shown}: the game is ${gameWhereabouts()}`;
+        stallWhere = gameWhereabouts();
+        const line = `page: no frame for ${STALL_LOG_MS / 1000} s after frame ${shown}: the game is ${stallWhere}`;
         logLine(line);
         console.warn(line);
         stallLogged = true;
+        stallIncident = recordIncident('stall', `no frames: the game is ${stallWhere}`, shown);
       }
     }
   }, 200);
@@ -1220,6 +1302,7 @@ document.addEventListener('visibilitychange', async () => {
 
 (async () => {
   applySite();
+  showIncidentCount();
   await isolate();
   await loadServer();
   await loadStamp();

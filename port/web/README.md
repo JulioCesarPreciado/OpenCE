@@ -143,10 +143,19 @@ console) says where its thread is: `page: no frame for 5 s after frame N:
 the game is in network_distributed_tick > game_tick.objects`, the steps of
 the main loop it was in, outermost first; `between its frames` when the
 browser stopped calling the game; `in a frame, outside the steps it marks`
-otherwise. A map loading shows such a line too, followed by `page: frames
-again after N s`. A WebGL context the browser took back is logged as
-`web: the browser lost the game's WebGL context`: the game goes on, its
-picture frozen.
+otherwise. A map loading shows such a line too (`in game_load`, or a step
+around it), followed by `page: frames again after N s`. A WebGL context the
+browser took back is logged as `web: the browser lost the game's WebGL
+context`: the game goes on, its picture frozen.
+
+Those, and errors of the page or the game, are also kept as incidents in
+the browser's `localStorage` (`port/web/site/incidents.js`), so that they
+outlive the reload a frozen game gets: each with the time, the browser and
+its version, the system, the build, the map and the log's last 200 lines.
+Frames that stopped for a map loading are withdrawn once they come back;
+the same incident twice in a visit is counted once; the newest 30 are
+kept. **Settings and data** counts them, downloads them
+(`opence-incidents.json`) and deletes them. They never leave the browser.
 
 ### Playing together
 
@@ -483,6 +492,8 @@ declaration:
   stops the game; each iteration is marked for the log when the frames stop.
 - `cseries/profile.c`: rendering is marked for that log, as the main loop's
   steps are (`port/linux/include/profile_sections.h`).
+- `game/game.c`: a map loading (`game_load`) is marked too, so that its
+  frames are no incident.
 - `cache/cache_files_windows.c`: the cache thread starts at a function of
   `CreateThread`'s type.
 - `cseries/errors.c`: `debug.txt`'s lines go to the page's log too.
