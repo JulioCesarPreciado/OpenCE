@@ -41,10 +41,19 @@ enum
 	/* the page's: the button the player chose in the dialog the game asked
 	for (platform_ask: web_library.js's web_js_ask), -1 while it waits */
 	_web_answer = 49,
-	WEB_SHARED_WORDS = 50,
+	/* the game's, for the page's log when the frames stop: whether the game's
+	thread is inside an iteration of its main loop (main.c), and the steps of
+	it under way (profile_sections.h's sections, and render), the outermost
+	first: their count, then the addresses of their names, which are C
+	strings in the memory (WEB_SECTION_DEPTH of them, the deeper not kept) */
+	_web_frame_running = 50,
+	_web_section_depth = 51,
+	_web_sections = 52,
+	WEB_SHARED_WORDS = 60,
 };
 
 #define WEB_TOUCH_INPUTS 17
+#define WEB_SECTION_DEPTH 8
 
 /* the words (web_main.c) */
 extern volatile int32_t web_shared[WEB_SHARED_WORDS];

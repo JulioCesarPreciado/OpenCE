@@ -21,6 +21,15 @@ profile_scope is the statement alone. */
 #define profile_scope_exit(variable) profile_exit(variable)
 #define profile_scope(variable, statement) { profile_enter(variable) statement profile_exit(variable) }
 
+#elif defined(HALO_WEB)
+
+/* the web build keeps the step under way where the page reads it, for its
+log when the frames stop (port/web/src/web_main.c, web_shared.h) */
+#define PROFILE_SECTION(variable, name) static char const variable[] = name;
+#define profile_scope_enter(variable) web_section_enter(variable);
+#define profile_scope_exit(variable) web_section_exit(variable);
+#define profile_scope(variable, statement) { web_section_enter(variable); statement web_section_exit(variable); }
+
 #else
 
 #define PROFILE_SECTION(variable, name)

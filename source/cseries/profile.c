@@ -1264,6 +1264,11 @@ void profile_render_start(
 #ifdef HALO_PROFILE
 	profile_trace_begin(profile_trace_timer_names.render);
 #endif
+#ifdef HALO_WEB
+	/* port: the step under way, for the web page's log when the frames stop
+	(port/web/src/web_main.c) */
+	web_section_enter("render");
+#endif
 
 	return;
 }
@@ -1274,6 +1279,10 @@ void profile_render_end(
 	profile_timesection_end_now(&profile_globals.current_frame.render);
 #ifdef HALO_PROFILE
 	profile_trace_end(profile_trace_timer_names.render);
+#endif
+#ifdef HALO_WEB
+	/* port: as profile_render_start */
+	web_section_exit("render");
 #endif
 
 	return;
