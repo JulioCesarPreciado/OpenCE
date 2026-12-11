@@ -125,14 +125,21 @@
       <div class="rows">
         <div class="row"><span class="row-label">Mapas</span>
           <span class="row-value" id="data-status">Revisando…</span></div>
+        <div class="row"><span class="row-label">Incidentes</span>
+          <span class="row-value" id="incidents-status">Ninguno</span></div>
       </div>
       <p id="storage-status" class="help note"></p>
       <div class="actions">
         <button id="persist">Conservar los datos</button>
         <button id="export-saves">Exportar partidas guardadas</button>
         <button id="download-log">Descargar el registro</button>
+        <button id="download-incidents">Descargar los incidentes</button>
+        <button id="delete-incidents">Borrar los incidentes</button>
         <button id="delete-data" class="danger">Borrar los mapas</button>
       </div>
+      <p class="help note">Un incidente es un problema en una partida (el juego dejó de mostrar cuadros, se perdió el
+        WebGL o se detuvo con un error), guardado con el navegador, el mapa y las últimas líneas del registro.
+        Se guardan solo en este navegador.</p>
     </section>
 
     <section class="screen" aria-labelledby="about-title">
@@ -208,6 +215,7 @@
 <script src="net.js"></script>
 <script src="p2p.js"></script>
 <script src="map-import-storage.js"></script>
+<script src="incidents.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

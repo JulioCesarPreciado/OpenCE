@@ -640,6 +640,11 @@ boolean game_load(
 		game_options_verify(options));
 
 	random_seed_debug_log(TRUE);
+#ifdef HALO_WEB
+	/* port: a map loading, for the web page, whose incidents leave out the
+	frames a load stops (port/web/src/web_main.c) */
+	web_section_enter("game_load");
+#endif
 	mcc_loading_begin(options->map_name); /* port: no-op for Xbox/CE loads */
 	csmemcpy(&game_globals->options, options, sizeof(*options));
 	if (scenario_load(options->map_name))
@@ -648,6 +653,9 @@ boolean game_load(
 	}
 
 	mcc_loading_end(game_globals->map_loaded); /* port: includes failed MCC loads */
+#ifdef HALO_WEB
+	web_section_exit("game_load");
+#endif
 	return game_globals->map_loaded;
 }
 
