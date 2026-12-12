@@ -83,7 +83,9 @@ test("masters.json: https masters (with a path or none) with an Ed25519 key, fou
   assert.strictEqual(parsed[0].key.length, 32);
   assert.deepStrictEqual(servers.parseMasters({ masters: [] }), []);
   assert.deepStrictEqual(servers.parseMasters(null), []);
-  assert.deepStrictEqual(require('../site/masters.json'), { masters: [] });
+  // (this copy of the site's own file: every master it names is one the page takes)
+  const shipped = require('../site/masters.json');
+  assert.strictEqual(servers.parseMasters(shipped).length, shipped.masters.length);
 });
 
 test("the official masters are asked when masters.json names none", () => {
