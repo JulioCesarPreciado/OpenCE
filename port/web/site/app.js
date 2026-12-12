@@ -898,6 +898,54 @@ async function prepareInit() {
   }
 }
 
+// masters.txt in the data folder: the master servers this site names
+// (masters.json, masters-file.js), which the game's server browser asks and
+// links a Discord account with. The page writes it when the site names
+// some, and removes it when it names none, only if it wrote it: a
+// masters.txt of the player's own stays.
+const MASTERS_MARKER = 'opence-page-wrote-masters';
+
+async function prepareMasters() {
+  let text;
+  try {
+    const response = await fetch('masters.json', { cache: 'no-cache' });
+    if (!response.ok) return;
+    text = window.HaloMastersFile.mastersFileText(await response.json());
+  } catch {
+    // (no masters.json, or not JSON: the file stays as it is)
+    return;
+  }
+  const root = await navigator.storage.getDirectory();
+  let wrote = false;
+  try {
+    wrote = localStorage.getItem(MASTERS_MARKER) === '1';
+  } catch {
+    // (no localStorage: the page does not know it wrote the file)
+  }
+  const current = await readStorageText('masters.txt');
+  if (text) {
+    if (current != null && !wrote) return;
+    if (current !== text) {
+      const handle = await root.getFileHandle('masters.txt', { create: true });
+      const writable = await handle.createWritable();
+      await writable.write(text);
+      await writable.close();
+    }
+    try {
+      localStorage.setItem(MASTERS_MARKER, '1');
+    } catch {
+      // as above
+    }
+  } else if (wrote) {
+    await root.removeEntry('masters.txt').catch(() => {});
+    try {
+      localStorage.removeItem(MASTERS_MARKER);
+    } catch {
+      // as above
+    }
+  }
+}
+
 // ---------- rooms (net.js)
 
 function roomLink(secret) {
@@ -1081,6 +1129,7 @@ async function play() {
   }
   try {
     await prepareInit();
+    await prepareMasters();
     await loadScript('halo.js');
     const options = {
       canvas,
