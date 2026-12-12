@@ -220,6 +220,22 @@ which `tools/site_logo.py` draws from the logo) and never reads the disc's.
 Run `ninja web` after changing the file. The page's text is Spanish; the importers' own error
 messages are still English.
 
+`hub` names a hub: a service of the site's own that knows who the player
+is, answering under a folder beside the page (`hub: 'api'`, which the
+site's web server passes to it). With one, the page shows only the hub's
+screen until the player has logged in with Discord there and has a
+profile: a username of 3 to 11 Latin letters, digits and `_`, `-`, `.`,
+which no other account has, and which the game is given as the player's
+name instead of the page's own name field. The start screen then shows the
+account, with a way to log out. `port/web/site/hub.js` lists what the page
+asks a hub and what it expects back; the page asks by `fetch` alone, since
+the service worker answers a link under the page's address with the page
+itself, so a login comes back from Discord to the page (`?code=` and
+`?state=`, which the page hands to the hub and takes out of its address).
+A player who already has a profile in the game keeps its name there; the
+hub's username is the one the site knows them by. Empty (the default): no
+login, as before. The hub is not part of this repository.
+
 ### Address parameters
 
 For testing, the page's address takes:
@@ -300,7 +316,7 @@ See the [reading guide](../../docs/reading/README.md#scope-and-provenance) for
 the tested revisions and which coverage was submitted upstream.
 
 ```sh
-node --test "port/web/tests/*.test.js"   # importers, storage, launcher, service worker
+node --test "port/web/tests/*.test.js"   # importers, storage, launcher, the hub's client, service worker
 node port/web/tests/map_import.mjs chromium firefox  # real manual import workers/OPFS, synthetic headers
 node port/web/tests/mcc_storage.mjs chromium firefox # real WasmFS MCC staging, synthetic bytes (needs emcc)
 python -m pytest -q tools/test_web_build.py  # the build's graph, version.json, the sockets, the menus
@@ -566,7 +582,7 @@ jsDelivr).
 | `port/web/src/web_stubs.c` | UPnP and an MSVC intrinsic |
 | `port/web/src/web_shared.h`, `web_touch.c` | The words of memory the page reads and writes: frames shown, the touch controls' state |
 | `port/web/src/web_library.js`, `web_pre.js` | The JavaScript halves: messages to the page, the brokers' WebSockets, the workers' errors |
-| `port/web/site/` | The page (`index.html`, `app.js`, `style.css`), touch controls, rooms and WebRTC; separate Xbox, CE, MCC and mod importers; `map-import-storage.js` and `map-storage-worker.js` own browser transactions; service worker, manifest and icons |
+| `port/web/site/` | The page (`index.html`, `app.js`, `style.css`), touch controls, rooms and WebRTC; separate Xbox, CE, MCC and mod importers; `map-import-storage.js` and `map-storage-worker.js` own browser transactions; the hub's client (`hub.js`); service worker, manifest and icons |
 | `port/web/stamp_version.py`, `licenses.py` | `version.json` and `licenses.txt` |
 | `port/web/tests/` | The tests above |
 | `tools/web_serve.py` | A local server for the site |

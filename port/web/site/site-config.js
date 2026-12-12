@@ -25,6 +25,12 @@ window.SiteConfig = {
   // invite each time it starts, and its host writes the file then
   // (deploy/local/server.sh). No such file: as without a server.
   serverFile: 'server.json',
+  // this site's hub: the folder beside the page where its API answers
+  // ("api"), which the site's web server passes to the hub. The page then
+  // shows nothing else until the player has logged in with Discord there
+  // and has a profile, and the game is given the profile's username
+  // (hub.js). Empty: no login, and the page asks for the player's name.
+  hub: 'api',
   // false: the disc image's campaign levels are not copied, only its
   // multiplayer maps and the menus' (about 300 MB instead of 1.9 GB). A
   // browser that already has them keeps them until its maps are deleted.
