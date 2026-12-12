@@ -31,6 +31,9 @@ then fills the page.
   writes as it starts: a server makes a new invite each time). A game
   started with an invite goes through its menus to that game itself
   (network.join_invite_at_start).
+- site-config.js may name a hub too (hub.js): the page then shows only the
+  hub's screen until the player has logged in with Discord and has a
+  profile, whose username is the name the game is given.
 */
 
 'use strict';
@@ -55,16 +58,19 @@ const siteCampaign = site.campaign !== false;
 const siteLoadingPicture = site.discLoadingPicture !== false;
 
 function applySite() {
-  if (typeof site.name === 'string' && site.name) {
-    document.title = site.name;
-    $('site-name').textContent = site.name;
-  }
-  // (the logo for the name: a file of the site's own folder)
-  if (typeof site.logo === 'string' && /^[\w.-]+\.(png|svg|webp)$/.test(site.logo)) {
-    const logo = document.createElement('img');
-    logo.src = site.logo;
-    logo.alt = $('site-name').textContent;
-    $('site-name').replaceChildren(logo);
+  // (the start screen's title and the hub's screen's)
+  for (const id of ['site-name', 'hub-name']) {
+    if (typeof site.name === 'string' && site.name) {
+      document.title = site.name;
+      $(id).textContent = site.name;
+    }
+    // (the logo for the name: a file of the site's own folder)
+    if (typeof site.logo === 'string' && /^[\w.-]+\.(png|svg|webp)$/.test(site.logo)) {
+      const logo = document.createElement('img');
+      logo.src = site.logo;
+      logo.alt = $(id).textContent;
+      $(id).replaceChildren(logo);
+    }
   }
   $('site-tagline').textContent = typeof site.tagline === 'string' ? site.tagline : '';
   $('data-help').textContent = 'Elige la imagen de tu propio disco del juego (un .iso de Xbox). ' +
@@ -98,10 +104,179 @@ async function loadServer() {
   }
 }
 
+// ---------- the hub (site-config.js's hub, hub.js): with one, the page
+// shows the hub's screen alone until the player has logged in with Discord
+// and has a profile, whose username is then the player's name
+
+const hubFolder = window.HaloHub.hubAddress(site.hub);
+const hub = hubFolder ? window.HaloHub.hubClient(hubFolder, (url, options) => fetch(url, options)) : null;
+// the logged-in player's username; '' without a hub
+let hubUsername = '';
+// the address's query the player came with (an invite's ?join=), kept in
+// this tab while the browser is at Discord, whose return does not carry it
+const HUB_RETURN_KEY = 'opence-hub-return';
+const USERNAME_NOTES = {
+  length: 'De 3 a 11 caracteres.',
+  characters: 'Solo letras, números, guion, guion bajo y punto, sin espacios.',
+  taken: 'Ese nombre ya lo tiene alguien más.',
+  unknown: 'No se pudo revisar el nombre. Intenta de nuevo.',
+};
+
+// (before anything is drawn: the start screen never shows first)
+if (hub) {
+  $('launcher').hidden = true;
+  $('hub').hidden = false;
+}
+
+// To Discord's login, which sends the browser back to this page. It
+// returns only when the hub gave no address to go to.
+async function hubLogin(switchAccount) {
+  const url = await hub.loginAddress(switchAccount);
+  if (!url) return { state: 'unreachable' };
+  try {
+    sessionStorage.setItem(HUB_RETURN_KEY, location.search);
+  } catch {
+    // (no sessionStorage: the page comes back without its query)
+  }
+  location.assign(url);
+  return new Promise(() => {});
+}
+
+// The hub's screen for an account's state that is not 'ready' (hub.js,
+// accountState): what it says and the buttons it has. It resolves with the
+// account's state after the player's next step there.
+function hubScreen(account) {
+  return new Promise((resolve) => {
+    const state = account.state;
+    const show = (id, shown) => {
+      $(id).hidden = !shown;
+    };
+    // the check of the username typed last; a later one, or the screen's
+    // end, makes an earlier one's answer nothing
+    let checked = 0;
+    const finish = (next) => {
+      checked++;
+      resolve(next);
+    };
+
+    $('hub-text').textContent =
+      state === 'profile' ? `Entraste con ${account.discordName ? `la cuenta «${account.discordName}»` :
+        'tu cuenta de Discord'}. Falta tu perfil: el nombre con el que te verán en las partidas.` :
+      state === 'not-member' ? `La cuenta de Discord ${account.discordName ? `«${account.discordName}» ` : ''}` +
+        'no está en nuestro servidor de Discord. Pide que te inviten y vuelve a intentar, o entra con otra cuenta.' :
+      state === 'unreachable' ? 'No se pudo hablar con el servidor de cuentas. Revisa tu conexión.' :
+      account.failed ? 'No se pudo iniciar sesión. Intenta de nuevo.' :
+      'Entra con tu cuenta de Discord para jugar. Solo entran las cuentas de nuestro servidor de Discord.';
+    show('hub-profile', state === 'profile');
+    show('hub-login', state === 'login');
+    show('hub-create', state === 'profile');
+    show('hub-retry', state === 'unreachable' || state === 'not-member');
+    show('hub-switch', state === 'not-member' || state === 'profile');
+
+    // a button's step: the buttons wait while it is under way, and the
+    // screen ends when it gives the account's next state
+    const step = (action) => async () => {
+      for (const id of ['hub-login', 'hub-create', 'hub-retry', 'hub-switch']) $(id).disabled = true;
+      const next = await action();
+      for (const id of ['hub-login', 'hub-retry', 'hub-switch']) $(id).disabled = false;
+      if (next) finish(next);
+    };
+    $('hub-login').onclick = step(() => hubLogin(false));
+    $('hub-switch').onclick = step(() => hubLogin(true));
+    // (an account that was not in the Discord server tries again as it is)
+    $('hub-retry').onclick = step(() => (state === 'not-member' ? hubLogin(false) : hub.me()));
+
+    // the username as typed: judged here as the hub would, then asked
+    // about once the player stops typing
+    const check = () => {
+      const name = $('hub-username').value;
+      const mine = ++checked;
+      $('hub-create').disabled = true;
+      const problem = window.HaloHub.usernameProblem(name);
+      if (problem) {
+        $('hub-username-note').textContent = name ? USERNAME_NOTES[problem] : '';
+        return;
+      }
+      $('hub-username-note').textContent = 'Revisando…';
+      setTimeout(async () => {
+        if (mine !== checked) return;
+        const taken = await hub.usernameProblem(name);
+        if (mine !== checked) return;
+        $('hub-username-note').textContent = taken ? USERNAME_NOTES[taken] : 'Disponible.';
+        $('hub-create').disabled = !!taken;
+      }, 350);
+    };
+    $('hub-username').oninput = check;
+    $('hub-username').onkeydown = (event) => {
+      if (event.key === 'Enter' && !$('hub-create').disabled) $('hub-create').click();
+    };
+    $('hub-create').onclick = step(async () => {
+      const made = await hub.createProfile($('hub-username').value);
+      if (!made.problem) return made;
+      $('hub-username-note').textContent = USERNAME_NOTES[made.problem];
+      // (a name the hub could not take just now may be tried again as it is)
+      $('hub-create').disabled = made.problem !== 'unknown';
+      return null;
+    });
+    if (state === 'profile') {
+      check();
+      $('hub-username').focus();
+    }
+  });
+}
+
+// The hub's screen until the player is logged in and has a profile; at
+// once without a hub.
+async function enterHub() {
+  if (!hub) return;
+  let account;
+  const back = window.HaloHub.loginReturn(location.search);
+  if (back) {
+    // Discord sent the browser back. Its code is for one use, so it leaves
+    // the address before anything else: a reload does not hand it over again.
+    const search = window.HaloHub.withoutLoginReturn(location.search);
+    history.replaceState(null, '', location.pathname + search);
+    for (const name of window.HaloHub.LOGIN_RETURN_PARAMETERS) params.delete(name);
+    account = back.code ? await hub.finishLogin(back.code, back.state) : { state: 'login', failed: true };
+    let came = '';
+    try {
+      came = window.HaloHub.withoutLoginReturn(sessionStorage.getItem(HUB_RETURN_KEY) || '');
+      sessionStorage.removeItem(HUB_RETURN_KEY);
+    } catch {
+      // (no sessionStorage)
+    }
+    // (the address the player came with: the page starts again with it)
+    if (came && came !== search && (account.state === 'ready' || account.state === 'profile')) {
+      location.replace(location.pathname + came);
+      await new Promise(() => {});
+    }
+  } else {
+    account = await hub.me();
+  }
+  while (account.state !== 'ready') account = await hubScreen(account);
+  hubUsername = account.username;
+  showAccount();
+  $('hub').hidden = true;
+  $('launcher').hidden = false;
+}
+
+// the start screen's row for the hub's account
+function showAccount() {
+  $('summary-account').hidden = !hubUsername;
+  $('summary-account-value').textContent = hubUsername;
+}
+
+$('hub-logout').addEventListener('click', async () => {
+  $('hub-logout').disabled = true;
+  await hub.logout();
+  location.reload();
+});
+
 // ---------- the player's name. The game keeps each profile in a folder of
 // its storage (save/u/UDATA/<hash>, port/linux/src/xbox_xapi.c), its name in
 // SaveMeta.xbx as UTF-16. With none yet, the page asks for a name and the
-// game makes the first profile with it, without its own name screen.
+// game makes the first profile with it, without its own name screen. A
+// site with a hub does not ask: the name is the hub's username.
 
 const MAXIMUM_NAME_LENGTH = 11;
 const NAME_KEY = 'arena-player-name';
@@ -131,6 +306,7 @@ async function readProfiles() {
 // the name as the game will take it: no control characters or "|" (its text's
 // own mark), no space before or after, a name's length
 function playerName() {
+  if (hubUsername) return hubUsername;
   return $('player-name').value.replace(/[\u0000-\u001f\u007f-\u009f|]/g, '').trim().slice(0, MAXIMUM_NAME_LENGTH).trim();
 }
 
@@ -850,7 +1026,8 @@ function updatePlay() {
   $('play').disabled = !canPlay();
   $('play-note').textContent = !checksPassed ? 'Este navegador no puede correr el juego: esto es lo que falta.' :
     dataReady && nameNeeded() ? 'Escribe tu nombre para jugar.' : '';
-  $('name-step').hidden = !checksPassed || profileNames.length > 0;
+  $('name-step').hidden = !checksPassed || profileNames.length > 0 || !!hubUsername;
+  showAccount();
   $('summary-player').hidden = profileNames.length === 0;
   $('summary-player-value').textContent = profileNames.join(', ');
   summarize('summary-browser', checksPassed, checksPassed ? 'Listo' : 'No puede correr el juego');
@@ -1353,6 +1530,7 @@ document.addEventListener('visibilitychange', async () => {
   applySite();
   showIncidentCount();
   await isolate();
+  await enterHub();
   await loadServer();
   await loadStamp();
   checksPassed = await runChecks();

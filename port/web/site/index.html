@@ -12,6 +12,27 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<!-- the hub's screen (site-config.js's hub): shown alone until the player has
+  logged in and has a profile -->
+<main id="hub" hidden>
+  <section class="start" aria-labelledby="hub-name">
+    <h1 id="hub-name">OpenCE Arena</h1>
+    <p id="hub-text" class="help" role="status">Revisando tu sesión…</p>
+    <div id="hub-profile" hidden>
+      <label class="help" for="hub-username">Elige tu nombre de usuario</label>
+      <input id="hub-username" type="text" maxlength="11" autocomplete="off" autocapitalize="off"
+        spellcheck="false" placeholder="De 3 a 11 caracteres">
+      <p id="hub-username-note" class="help note" role="status"></p>
+    </div>
+    <div class="actions">
+      <button id="hub-login" class="primary" hidden>Entrar con Discord</button>
+      <button id="hub-create" class="primary" hidden disabled>Crear mi perfil</button>
+      <button id="hub-retry" hidden>Reintentar</button>
+      <button id="hub-switch" class="link" hidden>Usar otra cuenta de Discord</button>
+    </div>
+  </section>
+</main>
+
 <main id="launcher">
   <!-- the one screen: what is missing, then Play -->
   <section class="start" aria-labelledby="site-name">
@@ -23,6 +44,9 @@
         <span class="row-value" id="summary-browser-value">Revisando…</span></div>
       <div class="row" id="summary-data"><span class="row-label">Datos del juego</span>
         <span class="row-value" id="summary-data-value">Revisando…</span></div>
+      <div class="row" id="summary-account" hidden><span class="row-label">Cuenta</span>
+        <span class="row-value"><span id="summary-account-value"></span>
+          <button id="hub-logout" class="link">Cerrar sesión</button></span></div>
       <div class="row" id="summary-player" hidden><span class="row-label">Jugador</span>
         <span class="row-value" id="summary-player-value"></span></div>
       <div class="row" id="summary-server" hidden><span class="row-label">Servidor</span>
@@ -217,6 +241,7 @@
 <script src="map-import-storage.js"></script>
 <script src="incidents.js"></script>
 <script src="masters-file.js"></script>
+<script src="hub.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
