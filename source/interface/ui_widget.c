@@ -6927,7 +6927,10 @@ static void ui_debug_log_click(
 /* port: a press the menus post from their updates (menu_functions.c: the
 server browser's join, once its game is reached), posted where the mouse's
 are: one posted while the widgets update or draw would be overwritten by the
-next frame's events (queue_event keeps the latest) */
+next frame's events (queue_event keeps the latest). It is for the focus the
+menus chose as they posted it, so the pointer's hover and click wait for it
+as they do for the mouse's own presses: a pointer moving over another item
+would take the focus first, and the press would use that item */
 static short ui_widget_port_press_controller = NONE;
 static short ui_widget_port_press_button;
 
@@ -7077,7 +7080,9 @@ static void ui_widgets_process_mouse(
 			for (step = 0; step < ABS(pointer.wheel_steps) && step < 4 && (room == NONE || step < room); step++)
 				ui_mouse_press(button);
 		}
-		if (!ui_mouse_press_count && ui_mouse_hover_pending)
+		/* port: (ui_widget_port_press_controller: a press the menus posted
+		comes first) */
+		if (!ui_mouse_press_count && ui_mouse_hover_pending && ui_widget_port_press_controller == NONE)
 		{
 			ui_mouse_hover_pending = FALSE;
 			target = ui_mouse_target_at(ui_mouse_hover_x, ui_mouse_hover_y);
@@ -7108,7 +7113,8 @@ static void ui_widgets_process_mouse(
 				}
 			}
 		}
-		if (!ui_mouse_press_count && ui_mouse_click_pending)
+		/* port: (ui_widget_port_press_controller, as the hover) */
+		if (!ui_mouse_press_count && ui_mouse_click_pending && ui_widget_port_press_controller == NONE)
 		{
 			ui_mouse_click_pending = FALSE;
 			/* port: (ui_mouse_hovered_last) */
