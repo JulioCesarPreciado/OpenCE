@@ -206,7 +206,13 @@ the server's host writes then (`deploy/local/server.sh` does), and which
 wins over `server`; it is never cached. Started with an invite, the game
 goes through its menus to that game itself
 (`network.join_invite_at_start`, which the page sets; `port/linux/README.md`,
-the settings table). A player with no profile yet gives their name on the
+the settings table). `serverOnly: true` makes the server's game the only one
+the site plays: the page takes no `?join=` or `?room=`, shows no rooms and
+no way into the game's menus without the server, and has the game's
+Multiplayer open the server's game alone (`network.invite_game_only`).
+With no server (no `server`, and no file at `serverFile`) the page says
+that it is off and Play waits: the file is asked for again every 20
+seconds, and Play wakes when it is there. A player with no profile yet gives their name on the
 page (it reads the profiles' names in the game's storage, and shows the
 field only when there is none), and the game makes the profile with it
 (`game.new_profile_name`) instead of showing its own name screen. `campaign: false` copies
@@ -322,6 +328,8 @@ node port/web/tests/mcc_storage.mjs chromium firefox # real WasmFS MCC staging, 
 python -m pytest -q tools/test_web_build.py  # the build's graph, version.json, the sockets, the menus
 node port/web/tests/smoke.mjs dist/halo-web-release  # the site in a headless Chromium (Playwright)
 node port/web/tests/rooms.mjs dist/halo-web-release  # two browsers in a room (and mosquitto)
+node port/web/tests/server_only.mjs dist/halo-web-release  # a site that plays its server's game alone (serverOnly)
+python -m pytest -q tools/test_invite_game_only.py  # the game's side of it: the menus and the invites taken
 node port/web/tests/webrtc_native.mjs chromium firefox  # the native builds' WebRTC with browsers
 node port/web/tests/internet.mjs build/web/site <maps folder>  # internet play with the Linux build
 ```

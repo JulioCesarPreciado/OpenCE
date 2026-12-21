@@ -2878,7 +2878,20 @@ const char *p2p_invite_log_text(const char *invite, char *text, int size)
 	return text;
 }
 
-int p2p_join_invite(const char *text)
+/* network.invite_game_only: this copy plays the game of the invite it was
+started with, and no other: an invite that comes later (the clipboard's,
+Discord's, a link opened, the server browser's game) is not taken */
+static int later_invite_refused(void)
+{
+	if (!config_boolean("network.invite_game_only"))
+		return 0;
+	platform_log("Internet play: only the invite the game was started with is joined (network.invite_game_only): "
+		"this one is ignored");
+	return 1;
+}
+
+/* p2p_join_invite's, and the invite the game was started with */
+static int join_invite_text(const char *text)
 {
 	int result;
 
@@ -2889,6 +2902,11 @@ int p2p_join_invite(const char *text)
 	if (result > 0 && !p2p.running)
 		platform_log("Internet play is off (network.online in config.toml): the invite is ignored");
 	return result > 0;
+}
+
+int p2p_join_invite(const char *text)
+{
+	return !later_invite_refused() && join_invite_text(text);
 }
 
 int p2p_join_listing(const struct p2p_listing *listing)
@@ -3000,6 +3018,8 @@ void p2p_join_refused(int rejection_code)
 
 void p2p_invite_received(const char *text)
 {
+	if (later_invite_refused())
+		return;
 	/* (an older version's is logged as such) */
 	if (!join_invite(text))
 		platform_log("Internet play: that is not an invite");
@@ -3989,6 +4009,7 @@ void p2p_initialize(unsigned long local_address)
 	}
 	p2p.running = 1;
 	pthread_mutex_unlock(&p2p_lock);
+	/* (the invite the game was started with: network.invite_game_only's one) */
 	if (command_line_invite(invite, sizeof(invite)))
-		p2p_join_invite(invite);
+		join_invite_text(invite);
 }
