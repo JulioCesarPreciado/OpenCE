@@ -51,7 +51,14 @@ const site = window.SiteConfig || {};
 const INVITE = /([0-9a-f]{64})\s*$/i;
 let siteInvite = INVITE.exec(typeof site.server === 'string' ? site.server : '');
 let siteServerName = typeof site.serverName === 'string' ? site.serverName : '';
-let joinSiteServer = !!siteInvite && !params.has('join') && !params.has('room');
+// whether the site's server's game is the only one (site-config.js's
+// serverOnly): the address names no game and no room, the page has no rooms
+// and no way into the game's menus without the server, the game's
+// Multiplayer is the server's game alone (network.invite_game_only), and
+// with the server off there is nothing to play
+const siteServerOnly = site.serverOnly === true;
+const addressNamesGame = () => !siteServerOnly && (params.has('join') || params.has('room'));
+let joinSiteServer = !!siteInvite && !addressNamesGame();
 // whether the campaign's levels are copied with the maps (xiso-worker.js)
 const siteCampaign = site.campaign !== false;
 // whether the disc's loading picture is (a game with its own has no use for it)
@@ -98,10 +105,30 @@ async function loadServer() {
     if (!invite) return;
     siteInvite = invite;
     siteServerName = typeof server.name === 'string' ? server.name.slice(0, 64) : '';
-    joinSiteServer = !params.has('join') && !params.has('room');
+    joinSiteServer = !addressNamesGame();
   } catch {
     // (no file, or not JSON: as without one)
   }
+}
+
+// A server-only site with no server: the file is asked for again every so
+// often until the game starts, so that Play wakes when the server does.
+const SERVER_FILE_SECONDS = 20;
+
+function serverOff() {
+  return siteServerOnly && !joinSiteServer;
+}
+
+function watchServer() {
+  if (!serverOff()) return;
+  const timer = setInterval(async () => {
+    if (gameStarted || !serverOff()) {
+      clearInterval(timer);
+      return;
+    }
+    await loadServer();
+    if (!serverOff()) updatePlay();
+  }, SERVER_FILE_SECONDS * 1000);
 }
 
 // ---------- the hub (site-config.js's hub, hub.js): with one, the page
@@ -1009,7 +1036,8 @@ let gameStopped = false;
 let wakeLock = null;
 
 function canPlay() {
-  return checksPassed && dataReady && !nameNeeded() && !gameStarted && !mapImportWorker && !launcherStorageActive;
+  return checksPassed && dataReady && !nameNeeded() && !serverOff() && !gameStarted && !mapImportWorker &&
+    !launcherStorageActive;
 }
 
 // the start screen's rows: a row good or bad, and its value
@@ -1022,10 +1050,11 @@ function summarize(id, good, text) {
 // what the start screen shows is what is missing: the browser's checks when
 // one failed, the disc image's step while there are no maps
 function updatePlay() {
-  const invited = joinSiteServer || /[0-9a-f]{64}\s*$/i.test(params.get('join') || '');
+  const invited = joinSiteServer || (!siteServerOnly && /[0-9a-f]{64}\s*$/i.test(params.get('join') || ''));
   $('play').disabled = !canPlay();
   $('play-note').textContent = !checksPassed ? 'Este navegador no puede correr el juego: esto es lo que falta.' :
-    dataReady && nameNeeded() ? 'Escribe tu nombre para jugar.' : '';
+    dataReady && nameNeeded() ? 'Escribe tu nombre para jugar.' :
+      serverOff() ? 'El servidor está apagado. Esta página lo revisa sola: Jugar se activa cuando encienda.' : '';
   $('name-step').hidden = !checksPassed || profileNames.length > 0 || !!hubUsername;
   showAccount();
   $('summary-player').hidden = profileNames.length === 0;
@@ -1034,9 +1063,14 @@ function updatePlay() {
   summarize('summary-data', dataReady, dataReady ? 'Listos' : 'Faltan');
   $('checks-box').hidden = checksPassed;
   $('data-step').hidden = !checksPassed || dataReady;
-  $('summary-server').hidden = !invited;
-  $('summary-server-value').textContent = joinSiteServer && siteServerName ? siteServerName : 'Por invitación';
-  $('play-menus').hidden = !joinSiteServer || gameStarted;
+  $('summary-server').hidden = !invited && !siteServerOnly;
+  if (siteServerOnly) {
+    summarize('summary-server', !serverOff(), serverOff() ? 'Apagado' : siteServerName || 'Encendido');
+  } else {
+    $('summary-server-value').textContent = joinSiteServer && siteServerName ? siteServerName : 'Por invitación';
+  }
+  $('play-menus').hidden = !joinSiteServer || gameStarted || siteServerOnly;
+  $('room-screen').hidden = siteServerOnly;
 }
 
 // init.txt in the data folder: the console commands the game runs as it
@@ -1175,15 +1209,18 @@ function gameArguments() {
   // (the game's address in the room: port/web/src/web_net.c)
   if (window.HaloNet.address()) args.push('--HALO_WEB_ADDRESS=' + window.HaloNet.address());
   for (const value of params.getAll('set')) {
+    // (a server-only site's own setting is not the address's to change)
+    if (siteServerOnly && value.startsWith('HALO_NET_INVITE_GAME_ONLY=')) continue;
     if (/^[A-Z0-9_]+=/.test(value)) args.push('--' + value);
   }
+  if (siteServerOnly) args.push('--HALO_NET_INVITE_GAME_ONLY=1');
   if (params.has('menu')) args.push('--HALO_MENU_OPEN=' + params.get('menu'));
   // internet play's brokers (port/linux/src/p2p_signal.c), if not its own
   const brokers = (params.get('brokers') || '').split(',').filter((url) => /^wss?:\/\/[^,\s]+$/.test(url));
   if (brokers.length) args.push('--HALO_WEB_BROKERS=' + brokers.join(','));
   // an invite to join (its code, or a whole link): the address's, else the
   // site's own server's
-  const invite = INVITE.exec(params.get('join') || '') || (joinSiteServer ? siteInvite : null);
+  const invite = (siteServerOnly ? null : INVITE.exec(params.get('join') || '')) || (joinSiteServer ? siteInvite : null);
   if (invite) {
     args.push('halo://join/' + invite[1].toLowerCase());
     // (and through the menus to its game, unless the address says otherwise)
@@ -1553,6 +1590,7 @@ document.addEventListener('visibilitychange', async () => {
     updatePlay();
   }
   checkForUpdate();
-  if (/^[0-9a-f]{32}$/.test(params.get('room') || '')) await joinRoom(params.get('room'));
+  watchServer();
+  if (!siteServerOnly && /^[0-9a-f]{32}$/.test(params.get('room') || '')) await joinRoom(params.get('room'));
   if (params.has('play')) play();
 })();

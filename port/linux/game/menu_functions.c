@@ -3575,6 +3575,38 @@ static void multiplayer_mode_set(struct widget_instance *widget)
 		strstr(name, "join_direct") ? _multiplayer_mode_direct_link : _multiplayer_mode_server_browser;
 }
 
+/* ---- network.invite_game_only: Multiplayer is the game of the invite this
+copy was started with, and no other (a site's own server). The main menu's
+Multiplayer opens that game's list, Direct Link's, in place of the screen
+that offers the server browser, system link, Direct Link and a game of the
+player's own; the list has no PASTE LINK, and says what the server is doing
+while it is empty (invite_join_waiting). Internet play takes no other
+invite either (p2p.c) */
+#define MULTIPLAYER_TYPE_NAME "pc\\main_menu\\multiplayer_type_select\\multiplayer_type_select_screen"
+#define JOIN_GAME_NAME "pc\\main_menu\\multiplayer_type_select\\join_game\\join_game_screen"
+
+static boolean invite_game_only(void)
+{
+	return config_boolean("network.invite_game_only") != 0;
+}
+
+/* (ui_widget.c's ui_widget_launch_widget) the screen opened where a
+handler opens one: its own, or the invite's game's list for Multiplayer's */
+long menu_functions_screen_opened(long tag_index)
+{
+	long join_game;
+
+	if (tag_index == NONE || !invite_game_only() || tag_index != tag_loaded('DeLa', MULTIPLAYER_TYPE_NAME))
+		return tag_index;
+	join_game = tag_loaded('DeLa', JOIN_GAME_NAME);
+	if (join_game == NONE)
+		return tag_index;
+	/* (as Direct Link's item sets them: "mp type set mode") */
+	multiplayer.mode = _multiplayer_mode_direct_link;
+	lan_mode = FALSE;
+	return join_game;
+}
+
 /* player 1's profile for the controller's player in a network game */
 static boolean multiplayer_player(short controller)
 {
@@ -4658,6 +4690,7 @@ static void browser_focus(struct widget_instance *list, short chosen_row)
 }
 
 /* (the server browser's: below) */
+static void invite_join_waiting_begin(void);
 static void lobby_browser_begin(void);
 static void lobby_browser_update(struct widget_instance *list);
 static boolean lobby_browser_select(struct widget_instance *widget, short controller, short row,
@@ -4667,9 +4700,12 @@ static boolean lobby_browser_select(struct widget_instance *widget, short contro
 static boolean browser_initialize(struct widget_instance *screen, struct event_record *event,
 	boolean *widget_deleted)
 {
+	/* (network.invite_game_only: the list is all of Multiplayer, and has its title) */
 	char const *title = multiplayer.mode == _multiplayer_mode_lan ? "header_lan" :
-		multiplayer.mode == _multiplayer_mode_direct_link ? "header_direct_link" : "header_server_browser";
-	char const *const titles[] = { "header_internet", "header_lan", "header_direct_link", "header_server_browser" };
+		multiplayer.mode != _multiplayer_mode_direct_link ? "header_server_browser" :
+		invite_game_only() ? "header_multiplayer" : "header_direct_link";
+	char const *const titles[] = { "header_internet", "header_lan", "header_direct_link", "header_server_browser",
+		"header_multiplayer" };
 	char const *const unused[] = { "op_browser_mode", "join_game_button_update", "join_game_button_filters" };
 	boolean server_browser = multiplayer.mode == _multiplayer_mode_server_browser;
 	short index;
@@ -4683,7 +4719,12 @@ static boolean browser_initialize(struct widget_instance *screen, struct event_r
 		visible_set(named(screen, unused[index], 0), server_browser && index != 1);
 	if (server_browser && named(screen, "browser_mode_spinner", 0))
 		setting_load(named(screen, "browser_mode_spinner", 0));
-	visible_set(named(screen, "button_clipboard", 0), multiplayer.mode == _multiplayer_mode_direct_link);
+	/* (network.invite_game_only: no other invite is taken, and the empty
+	list's wait starts again) */
+	visible_set(named(screen, "button_clipboard", 0),
+		multiplayer.mode == _multiplayer_mode_direct_link && !invite_game_only());
+	if (invite_game_only())
+		invite_join_waiting_begin();
 	visible_set(named(screen, "join_game_button_refresh", 0), multiplayer.mode == _multiplayer_mode_server_browser);
 	{
 		struct widget_instance *list = named(screen, "join_game_items_list", 0);
@@ -6117,19 +6158,31 @@ static void invite_join_press(short step)
 /* what Direct Link's empty list says to a player brought there by the
 invite the game was started with: that its game is looked for, or that its
 host does not answer (it failed, or was looked for long enough); NULL for a
-player who came by themselves */
+player who came by themselves. With network.invite_game_only the list is
+that game's alone, whoever opened it and however often: it says so each
+time, and that there is no server when the game was started with no invite */
 static wchar_t const *invite_join_waiting(void)
 {
 	unsigned long now = system_milliseconds();
+	boolean only = invite_game_only();
 	int stage;
 
-	if (!invite_join.wanted || invite_join.pressed[_invite_join_game])
+	if (!only && (!invite_join.wanted || invite_join.pressed[_invite_join_game]))
 		return NULL;
 	if (!invite_join.waiting_time)
 		invite_join.waiting_time = now ? now : 1;
-	return p2p_join_progress(&stage, NULL, 0) == P2P_JOIN_FAILED ||
-		now - invite_join.waiting_time >= INVITE_JOIN_PATIENCE ?
+	p2p_join_progress(&stage, NULL, 0);
+	if (only && stage == P2P_JOIN_NONE)
+		return L"El servidor est\x00E1 apagado. Intenta m\x00E1s tarde.";
+	return stage == P2P_JOIN_FAILED || now - invite_join.waiting_time >= INVITE_JOIN_PATIENCE ?
 		L"El servidor no responde. Intenta m\x00E1s tarde." : L"Buscando la partida del servidor...";
+}
+
+/* (network.invite_game_only) the wait counted from now: the list opened
+again, or its game listed */
+static void invite_join_waiting_begin(void)
+{
+	invite_join.waiting_time = 0;
 }
 
 /* ---- a player with no profile, started with a name for one
@@ -6297,6 +6350,9 @@ static void browser_update(struct widget_instance *list)
 		{
 			struct advertised_game *game = multiplayer.games[multiplayer.game_chosen];
 
+			/* (network.invite_game_only: a game that goes is waited for anew) */
+			if (multiplayer.mode == _multiplayer_mode_direct_link && invite_game_only())
+				invite_join_waiting_begin();
 			usnprintf(text, NUMBEROF(text) - 1, L"%d jugadores de %d, en %d m\x00E1quinas%s", game->player_count,
 				game->maximum_player_count, game->machine_count, advertised_in_progress(game) ? L": en curso" : L"");
 		}
@@ -6334,6 +6390,9 @@ static boolean direct_link_from_clipboard(void)
 	char *link = text;
 	size_t length;
 
+	/* (network.invite_game_only: its button is hidden, browser_initialize) */
+	if (invite_game_only())
+		return campaign_fail();
 	if (!platform_clipboard_get(text, sizeof(text)))
 		text[0] = 0;
 	while (*link == ' ' || *link == '\t' || *link == '\r' || *link == '\n')

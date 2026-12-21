@@ -25,6 +25,12 @@ window.SiteConfig = {
   // invite each time it starts, and its host writes the file then
   // (deploy/local/server.sh). No such file: as without a server.
   serverFile: 'server.json',
+  // true: the server's game is the only one this site plays. The game's
+  // Multiplayer opens the server's game at once (no server browser, system
+  // link, pasted links or games of the player's own); the page takes no
+  // ?join= or ?room=, has no rooms, and Play waits for the server while
+  // there is none (no server and no serverFile's file).
+  serverOnly: true,
   // this site's hub: the folder beside the page where its API answers
   // ("api"), which the site's web server passes to the hub. The page then
   // shows nothing else until the player has logged in with Discord there

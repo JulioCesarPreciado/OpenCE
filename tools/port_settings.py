@@ -1274,6 +1274,9 @@ WIDGET_PATCHES = {
     f"{MT}/join_game/header_join_game": {"children": [
         f'<child widget="{MT}/join_game/header_server_browser"/>',
         f'<child widget="{MT}/join_game/header_direct_link"/>',
+        # (Multiplayer's own title, for the list a game with
+        # network.invite_game_only opens in place of Multiplayer's screen)
+        f'<child widget="{MT}/header_multiplayer"/>',
     ]},
     # (the small font's line does not fit below their 4 units of offset)
     f"{MT}/join_game/ticker_player_info": {"set": {"text_y": 1}},

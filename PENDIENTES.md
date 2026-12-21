@@ -49,6 +49,18 @@ partida, assets propios, motor propio.
 - Si el servidor está apagado y `server.json` sigue ahí, el jugador queda en
   la pantalla Enlace directo con "Buscando la partida del servidor..." y, a
   los 20 segundos, "El servidor no responde. Intenta más tarde.".
+- `serverOnly: true` en `site-config.js` deja la partida del servidor como
+  la única del sitio. La página ignora `?join=` y `?room=`, no ofrece salas
+  ni "Abrir el juego sin entrar al servidor", y con el servidor apagado
+  (sin `server.json`) bloquea **Jugar** y revisa sola cada 20 segundos. En
+  el juego (`network.invite_game_only`, apagado por defecto; la página lo
+  enciende), **Multijugador** abre directo la lista con la partida del
+  servidor: sin buscador de servidores, LAN, pegar enlace ni crear partida.
+  El ajuste es del juego, así que vale igual en escritorio y Android, pero
+  solo se probó en el navegador.
+- No es un candado de seguridad: quien cambie los archivos de la página en
+  su navegador puede apagar el ajuste. El filtro real sigue siendo el pase
+  de Discord que pide el servidor.
 - Un jugador nuevo escribe su nombre en la página (hasta 11 caracteres) y el
   juego crea su perfil con él (`game.new_profile_name`), sin su pantalla de
   nombre. Con un perfil ya creado la página muestra "Jugador" y no pregunta;

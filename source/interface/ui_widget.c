@@ -2455,14 +2455,23 @@ static void ui_widget_delete_children_recursive(
 	return;
 }
 
+/* port: port/linux/game/menu_functions.c; the screen a handler opens. */
+long menu_functions_screen_opened(long tag_index);
+
 static struct widget_instance *ui_widget_launch_widget(
 	struct widget_instance *widget,
 	long new_widget_tag_index)
 {
-	struct ui_widget_definition *definition = ui_widget_definition_get(new_widget_tag_index);
+	/* port: (menu_functions_screen_opened, below) */
+	struct ui_widget_definition *definition;
 	struct widget_instance *root;
 	struct widget_instance *new_widget;
 	short local_player_index;
+
+	/* port: with network.invite_game_only, Multiplayer's screen is the list
+	of the game this copy was started for (menu_functions.c) */
+	new_widget_tag_index = menu_functions_screen_opened(new_widget_tag_index);
+	definition = ui_widget_definition_get(new_widget_tag_index);
 
 	/* port: the menus of multiplayer with other machines (not split screen's
 	or co-op's) open only on maps of a build that plays multiplayer with the

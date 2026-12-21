@@ -659,6 +659,13 @@ static const struct config_setting config_settings[] =
 		"through the menus to its game without the player's presses (Multiplayer,\n"
 		"Direct Link, the game's row). false: the game is listed under Direct\n"
 		"Link, for the player to choose." },
+	{ "network.invite_game_only", _config_boolean, "false", "HALO_NET_INVITE_GAME_ONLY", _environment_value,
+		_platform_all,
+		"Multiplayer is the game of the invite this copy was started with, and\n"
+		"no other (a site's own server): the main menu's Multiplayer opens that\n"
+		"game's list at once, without the server browser, system link, a pasted\n"
+		"link or a game of the player's own, and an invite that comes later is\n"
+		"not taken. false: every way of playing." },
 	{ "network.tunnel_port", _config_integer, "0", "HALO_NET_TUNNEL_PORT", _environment_value, _platform_all,
 		"The UDP port internet play uses; 0 picks one. A fixed one can be\n"
 		"forwarded on the router, for networks whose NAT stops connections." },
